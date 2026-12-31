@@ -113,4 +113,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        if getattr(sys, "frozen", False) and len(sys.argv) == 1 and sys.stdin.isatty():
+            input("\nНажмите Enter, чтобы закрыть окно...")

@@ -1,6 +1,10 @@
 # CheckSpace 0.3
 
-Анализ диска и ручная очистка для Windows x64. В [Actions](https://github.com/Svyatoslav-r/check-space-pc/actions) откройте успешный запуск Windows tests, скачайте CheckSpace-win-x64, распакуйте и запустите CheckSpaceGUI.exe.
+[![Скачать CheckSpace.exe для Windows x64](docs/download.svg)](https://github.com/Svyatoslav-r/check-space-pc/releases/latest/download/CheckSpace.exe)
+
+Анализ диска и ручная очистка для Windows x64. Запустите скачанный файл. Установка Python не требуется.
+
+[Все версии и контрольные суммы](https://github.com/Svyatoslav-r/check-space-pc/releases)
 
 ## Обзор дисков
 
@@ -96,7 +100,7 @@ py -3.12 -m PyInstaller --onefile --console --name CheckSpace scan.py
 
 ## Графическая версия на PySide6
 
-Скачайте CheckSpace-win-x64 из GitHub Actions и запустите CheckSpaceGUI.exe.
+Скачайте [CheckSpace.exe](https://github.com/Svyatoslav-r/check-space-pc/releases/latest/download/CheckSpace.exe) и запустите двойным щелчком.
 Выберите диск или папку и нажмите «Сканировать». Поиск фильтрует первые
 100 результатов каждой вкладки. Полосы показывают долю от суммарного
 логического размера проверенных файлов. Двойной щелчок открывает каталог.

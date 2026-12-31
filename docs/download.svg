@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="398" height="52" viewBox="0 0 398 52">
+  <rect width="398" height="52" rx="10" fill="#62e1bc"/>
+  <path d="M27 14v16m-7-7 7 7 7-7M16 32v5h22v-5" fill="none" stroke="#09241e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <g font-family="Arial,sans-serif" fill="#09241e">
+    <text x="52" y="32" font-weight="bold" font-size="17">Скачать CheckSpace.exe</text>
+    <path d="M273 13v26" stroke="#329c81"/>
+    <text x="289" y="31" font-size="15">Windows x64</text>
+  </g>
+</svg>

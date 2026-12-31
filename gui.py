@@ -174,6 +174,9 @@ class Window(QWidget):
             QTabWidget::pane,QTreeWidget {border:none;background:#161f30}
             QHeaderView::section {background:#202d41;color:#bed0e5;border:none;
                 padding:9px;text-align:left}
+            QTreeWidget::indicator {width:15px;height:15px;border:1px solid #879db5;border-radius:4px;background:#162236}
+            QTreeWidget::indicator:checked {background:#62e1bc;border:2px solid #286c60}
+            QSpinBox {padding:8px;background:#202d41;border:1px solid #34435b;border-radius:6px}
             QTreeWidget::item {height:38px;padding-left:7px;border-bottom:1px solid #233047}
             QTreeWidget::item:selected {background:#304766}
             QProgressBar {margin:9px 15px;background:#25364e;border:none;

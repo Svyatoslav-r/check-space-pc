@@ -48,3 +48,43 @@ class GuiTest(unittest.TestCase):
         tiles = list(partition([(n, str(n), False) for n in (6, 3, 1)], QRectF(0, 0, 100, 50)))
         for rect, item in tiles:
             self.assertAlmostEqual(rect.width() * rect.height(), item[0] * 500)
+
+    def test_review_confirmation(self):
+        from unittest.mock import patch
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QMessageBox
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            folder = root / "sample"
+            folder.mkdir()
+            for name in ("first", "second"):
+                (folder / name).write_bytes(b"copy")
+            window = Window(root / "settings")
+            window.path.setCurrentText(str(folder))
+            panel = window.duplicates
+            window.tabs.setCurrentWidget(panel)
+            panel.limit.setValue(0)
+
+            def wait():
+                timer = QElapsedTimer()
+                timer.start()
+                while (panel.task or window.worker) and timer.elapsed() < 10000:
+                    app.processEvents()
+                self.assertIsNone(panel.task)
+                self.assertIsNone(window.worker)
+
+            panel.search()
+            wait()
+            self.assertEqual(len(panel.rows), 2)
+            panel.table.topLevelItem(0).setCheckState(0, Qt.Checked)
+            with patch("review_ui.QFile") as trash, patch.object(QMessageBox, "information"):
+                with patch.object(QMessageBox, "exec", return_value=QMessageBox.No):
+                    panel.confirm()
+                trash.assert_not_called()
+                with patch.object(QMessageBox, "exec", return_value=QMessageBox.Yes):
+                    panel.confirm()
+                    wait()
+                trash.assert_called_once_with(str(folder / "first"))
+                trash.return_value.moveToTrash.assert_called_once()
+            window.close()

@@ -18,6 +18,12 @@
 
 ![Временные файлы](docs/screens/temporary.png)
 
+### 3. Dev Cleanup
+
+Запустите обычное сканирование и перейдите в Dev Cleanup. Добавлены кэши pytest, mypy, Ruff, Parcel и Next.js. Каталоги .tox, .nox и .turbo доступны только для просмотра.
+
+![Поиск кэшей разработчика](docs/screens/dev.png)
+
 <!-- next-screen -->
 
 <details>

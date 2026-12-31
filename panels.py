@@ -215,6 +215,8 @@ class Cleanup(QWidget):
                       "Размеры вложенных папок могут пересекаться.")
         note.setWordWrap(True)
         layout.addWidget(note)
+        self.summary = QLabel()
+        layout.addWidget(self.summary)
         self.table = grid("Путь", "Тип", "Размер")
         context(self.table)
         layout.addWidget(self.table)
@@ -234,6 +236,7 @@ class Cleanup(QWidget):
                 row.setCheckState(0, Qt.Unchecked)
                 self.entries.append((row, path, token))
         self.button.setEnabled(bool(self.entries))
+        self.summary.setText(f"Найдено папок — {len(entries)}    ·    Доступно для выбора — {len(self.entries)}")
 
     def trash(self):
         selected = {p: token for row, p, token in self.entries if row.checkState(0) == Qt.Checked}

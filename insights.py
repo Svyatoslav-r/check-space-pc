@@ -51,6 +51,10 @@ def delta(n):
 
 def category(path):
     name = path.name.lower()
+    if name in {".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", ".nox", ".turbo", ".parcel-cache"}:
+        return name
+    if name == "cache" and path.parent.name.lower() == ".next":
+        return "Next.js"
     if name in {"node_modules", "__pycache__", ".venv", "venv", ".gradle", ".m2",
                 "bin", "obj", "build", "dist", "npm-cache", ".npm", ".nuget"}:
         return name
@@ -69,7 +73,8 @@ def category(path):
 def identity(root, path):
     """Only allow known disposable directories below an ordinary local root."""
     if category(path) not in {"node_modules", "__pycache__", "npm-cache", "pip",
-                              "Gradle", "VS Code"}:
+                              "Gradle", "VS Code", ".pytest_cache", ".mypy_cache",
+                              ".ruff_cache", ".parcel-cache", "Next.js"}:
         return None
     if not path.is_relative_to(root) or path == root or root.drive.startswith("\\\\"):
         return None

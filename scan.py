@@ -18,7 +18,11 @@ class Report:
     links: int = 0
 
 
-def scan(root, limit=20, minimum=0, progress=False):
+class Cancelled(Exception):
+    pass
+
+
+def scan(root, limit=20, minimum=0, progress=False, *, update=None, cancelled=None):
     report = Report()
     start = monotonic()
 
@@ -31,13 +35,22 @@ def scan(root, limit=20, minimum=0, progress=False):
 
     def warn(error):
         report.errors += 1
-        if report.errors <= 5:
+        if sys.stderr and report.errors <= 5:
             print(error, file=sys.stderr)
 
     # A closing marker measures all bytes added since entering the folder.
     root = os.fspath(root)
     stack = [(root, None)]
+    def checkpoint():
+        nonlocal start
+        if cancelled and cancelled():
+            raise Cancelled
+        if update and monotonic() - start > 0.2:
+            update(report.count, report.total)
+            start = monotonic()
+
     while stack:
+        checkpoint()
         path, before = stack.pop()
         if before is not None:
             record(report.folders, report.total - before, path)
@@ -51,6 +64,7 @@ def scan(root, limit=20, minimum=0, progress=False):
                 if not is_root:
                     stack.append((path, report.total))
                 for entry in entries:
+                    checkpoint()
                     try:
                         info = entry.stat(follow_symlinks=False)
                         if (stat.S_ISLNK(info.st_mode) or

@@ -24,12 +24,12 @@ Ctrl+C прерывает обход. Программа не изменяет �
 включая junction и некоторые облачные файлы. При ошибках доступа итоги неполные.
 В stderr выводятся первые пять ошибок.
 
-Тесты запускаются командой `py -m unittest -v`.
+После установки зависимостей тесты запускаются командой `py -m unittest -v`.
 
 ## Windows x64 без установки Python
 
 В GitHub Actions откройте успешный запуск Windows tests и скачайте архив
-CheckSpace-win-x64 из Artifacts. Распакуйте и запустите CheckSpace.exe двойным
+CheckSpace-CLI-win-x64 из Artifacts. Распакуйте и запустите CheckSpace.exe двойным
 щелчком. Выберите диск или папку. После просмотра отчёта нажмите Enter.
 В PowerShell можно сразу указать путь и параметры.
 
@@ -45,3 +45,16 @@ py -3.12 -m PyInstaller --onefile --console --name CheckSpace scan.py
 ~~~
 
 Готовый файл появится в dist.
+
+## Графическая версия на PySide6
+
+Скачайте CheckSpace-win-x64 из GitHub Actions и запустите CheckSpaceGUI.exe.
+Выберите диск или папку и нажмите «Сканировать». Поиск фильтрует первые
+100 результатов каждой вкладки. Полосы показывают долю от суммарного
+логического размера проверенных файлов. Двойной щелчок открывает каталог.
+
+~~~powershell
+py -3.12 -m pip install -r requirements.txt pyinstaller==6.16.0
+py -3.12 gui.py
+py -3.12 -m PyInstaller --onefile --windowed --exclude-module tkinter --name CheckSpaceGUI gui.py
+~~~

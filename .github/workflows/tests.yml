@@ -10,6 +10,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
       - run: python -m unittest -v
       - run: python -m pip install pyinstaller==6.16.0
       - run: python -m PyInstaller --onefile --console --name CheckSpace scan.py
@@ -23,8 +24,28 @@ jobs:
           (folder / "large.bin").write_bytes(bytes(2048))
           output = subprocess.check_output(["dist/CheckSpace.exe", "sample"], timeout=60)
           assert b"large.bin" in output and output.count(b"2.00 KiB") == 3, output
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
+        with:
+          name: CheckSpace-CLI-win-x64
+          path: dist/CheckSpace.exe
+          if-no-files-found: error
+      - run: python -m PyInstaller --onefile --windowed --exclude-module tkinter --name CheckSpaceGUI gui.py
+      - name: Verify GUI startup
+        run: |
+          $p = Start-Process dist/CheckSpaceGUI.exe -PassThru
+          for ($i=0; $i -lt 60; $i++) {
+            Start-Sleep 1
+            if ($p.HasExited) { throw 'Unexpected exit' }
+            $window = Get-Process CheckSpaceGUI | Where-Object MainWindowTitle -eq 'CheckSpace'
+            if ($window) {
+              $window.CloseMainWindow()
+              if (!$p.WaitForExit(15000) -or $p.ExitCode -ne 0) { throw 'Exit failed' }
+              exit 0
+            }
+          }
+          throw 'Window missing'
+      - uses: actions/upload-artifact@v6
         with:
           name: CheckSpace-win-x64
-          path: dist/CheckSpace.exe
+          path: dist/CheckSpaceGUI.exe
           if-no-files-found: error

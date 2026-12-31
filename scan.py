@@ -16,15 +16,25 @@ class Report:
     count: int = 0
     errors: int = 0
     links: int = 0
+    tree: dict = field(default_factory=dict)
 
 
 class Cancelled(Exception):
     pass
 
 
-def scan(root, limit=20, minimum=0, progress=False, *, update=None, cancelled=None):
+def scan(root, limit=20, minimum=0, progress=False, *, update=None, cancelled=None, collect=False):
     report = Report()
     start = monotonic()
+
+    def add(parent, name, size, folder):
+        if collect and size:
+            children = report.tree.setdefault(parent, [])
+            item = (size, name, folder)
+            if len(children) < 80:
+                heapq.heappush(children, item)
+            else:
+                heapq.heappushpop(children, item)
 
     def record(heap, size, path):
         if size >= minimum:
@@ -54,6 +64,7 @@ def scan(root, limit=20, minimum=0, progress=False, *, update=None, cancelled=No
         path, before = stack.pop()
         if before is not None:
             record(report.folders, report.total - before, path)
+            add(os.path.dirname(path), os.path.basename(path), report.total - before, True)
             continue
         if progress and monotonic() - start >= 1:
             print(f"\rФайлов проверено — {report.count}", end="", flush=True, file=sys.stderr)
@@ -76,6 +87,7 @@ def scan(root, limit=20, minimum=0, progress=False, *, update=None, cancelled=No
                             report.count += 1
                             report.total += info.st_size
                             record(report.files, info.st_size, entry.path)
+                            add(path, entry.name, info.st_size, False)
                     except OSError as error:
                         warn(error)
         except OSError as error:

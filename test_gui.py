@@ -24,7 +24,23 @@ class GuiTest(unittest.TestCase):
             self.assertIsNone(window.worker)
             for table in window.tables:
                 self.assertEqual(table.topLevelItem(0).text(1), "2.00 KiB")
+            app.processEvents()
+            panel = window.map
+            self.assertEqual(panel.canvas.items, [(2048, "Данные", True)])
+            from PySide6.QtTest import QTest
+            from PySide6.QtCore import Qt
+            QTest.mouseClick(panel.canvas, Qt.LeftButton)
+            self.assertEqual(panel.canvas.items, [(2048, "test.bin", False)])
+            panel.back.click()
+            self.assertEqual(len(panel.history), 1)
+            window.tabs.setCurrentIndex(0)
             window.search.setText("test.bin")
             self.assertTrue(window.tables[0].topLevelItem(0).isHidden())
             self.assertFalse(window.tables[1].topLevelItem(0).isHidden())
         window.close()
+
+    def test_area(self):
+        from treemap import partition, QRectF
+        tiles = list(partition([(n, str(n), False) for n in (6, 3, 1)], QRectF(0, 0, 100, 50)))
+        for rect, item in tiles:
+            self.assertAlmostEqual(rect.width() * rect.height(), item[0] * 500)

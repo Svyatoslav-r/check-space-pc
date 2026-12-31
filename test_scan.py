@@ -37,3 +37,11 @@ class ScanTests(unittest.TestCase):
     def test_invalid_root(self):
         with self.assertRaises(OSError):
             scan(self.root / "missing")
+
+    def test_map_limit(self):
+        for i in range(100):
+            (self.root / str(i)).write_bytes(b"x")
+        r = scan(str(self.root), collect=True)
+        children = r.tree[str(self.root)]
+        self.assertEqual(len(children), 80)
+        self.assertEqual(r.total - sum(i[0] for i in children), 22)

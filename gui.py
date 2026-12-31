@@ -1,3 +1,4 @@
+from treemap import Map
 import os
 import sys
 from pathlib import Path
@@ -23,7 +24,7 @@ class Worker(QThread):
 
     def run(self):
         try:
-            self.result = scan(self.path, limit=100, update=self.progress.emit,
+            self.result = scan(self.path, limit=100, collect=True, update=self.progress.emit,
                                cancelled=self.isInterruptionRequested)
         except Cancelled:
             pass
@@ -81,7 +82,12 @@ class Window(QWidget):
             table.itemDoubleClicked.connect(self.open_folder)
             self.tabs.addTab(table, name)
             self.tables.append(table)
-        layout.addWidget(QLabel("Двойной щелчок открывает папку. Размеры папок включают вложенные файлы."))
+        self.map = Map()
+        self.tabs.addTab(self.map, "Карта")
+        self.tabs.currentChanged.connect(lambda i: self.search.setVisible(i != 2))
+        self.tip = QLabel("Двойной щелчок открывает папку. Размеры папок включают вложенные файлы.")
+        layout.addWidget(self.tip)
+        self.tabs.currentChanged.connect(lambda i: self.tip.setVisible(i != 2))
         self.setStyleSheet("""
             QWidget {background:#101621;color:#e2eaf5;font:14px 'Segoe UI'}
             QPushButton,QComboBox,QLineEdit {background:#202d41;border:1px solid #34435b;
@@ -120,6 +126,7 @@ class Window(QWidget):
         if os.name == "nt" and len(path) == 2 and path.endswith(":"):
             path += os.sep
         self.search.clear()
+        self.map.reset()
         for table in self.tables:
             table.clear()
         self.path.setEnabled(False)
@@ -160,7 +167,8 @@ class Window(QWidget):
                 bar.setValue(round(share * 10))
                 bar.setFormat(f"{share:.1f}%")
                 table.setItemWidget(item, 2, bar)
-        self.tabs.setCurrentIndex(0 if report.folders else 1)
+        self.map.reset(worker.path, report.tree, report.total)
+        self.tabs.setCurrentIndex(2)
         self.filter_rows()
 
     def filter_rows(self):

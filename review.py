@@ -90,3 +90,27 @@ def verify(root, rows, selected, stop):
         if inspect(root, path) != token or digest(path, token, stop) != key:
             raise ValueError("Копия изменилась")
     return keep
+
+
+def stale(root, days, stop, progress):
+    cutoff = time() - days * 86400
+    rows = []
+    skipped = 0
+
+    def visit(name, info):
+        nonlocal skipped
+        if info.st_mtime >= cutoff or not info.st_size:
+            return
+        if not name.lower().endswith((".tmp", ".temp", ".crdownload", ".part")):
+            return
+        path = Path(name)
+        try:
+            token = inspect(root, path)
+            if token[3] / 1e9 < cutoff:
+                rows.append((path, token, path.suffix.lower(), None))
+        except (OSError, ValueError, RuntimeError):
+            skipped += 1
+
+    report = scan(root, visit=visit, cancelled=stop, update=progress)
+    rows.sort(key=lambda row: -row[1][2])
+    return rows, report.errors + skipped

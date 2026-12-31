@@ -148,7 +148,9 @@ class Window(QWidget):
         self.review_task = None
         self.duplicates = Review(self)
         self.tabs.addTab(self.duplicates, "Дубликаты")
-        order = [3, 4, 2, 0, 1, 8, 5, 6, 7]
+        self.temporary = Review(self, temporary=True)
+        self.tabs.addTab(self.temporary, "Очистка")
+        order = [3, 4, 2, 0, 1, 8, 9, 5, 6, 7]
         self.nav.addItems([self.tabs.tabText(i) for i in order])
         self.nav.currentRowChanged.connect(lambda i: self.tabs.setCurrentIndex(order[i]))
         self.tabs.currentChanged.connect(lambda i: self.nav.setCurrentRow(order.index(i)))
@@ -200,6 +202,8 @@ class Window(QWidget):
         path = os.path.abspath(path)
         self.settings.setValue("path", path)
         self.duplicates.reset()
+        self.temporary.reset()
+        self.temporary.setEnabled(False)
         self.duplicates.setEnabled(False)
         self.cleanup.display(None, [])
         self.folders.clear()
@@ -231,6 +235,7 @@ class Window(QWidget):
         for widget in (self.action, self.path, self.choose, self.record):
             widget.setEnabled(True)
         self.duplicates.setEnabled(True)
+        self.temporary.setEnabled(True)
         report = worker.result
         if report is None:
             self.overview.display("Нет результатов", {})

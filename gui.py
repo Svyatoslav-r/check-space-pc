@@ -1,3 +1,7 @@
+from pixel_ui import PixelButton, decorate
+from siam import lotus, WalkingStreet
+from themes import THEMES, STYLE, palette
+from PySide6.QtGui import QColor, QIcon, QPixmap
 from review_ui import Review
 from PySide6.QtCore import QSettings, QStandardPaths
 from PySide6.QtWidgets import QListWidget, QCheckBox
@@ -74,14 +78,34 @@ class Window(QWidget):
         layout.setSpacing(16)
         title = QLabel("CheckSpace")
         title.setStyleSheet("font-size:26px;font-weight:700")
-        side.addWidget(title)
+        brand = QHBoxLayout()
+        self.flower = QLabel()
+        self.flower.setPixmap(lotus())
+        brand.addWidget(self.flower)
+        brand.addWidget(title, 1)
+        side.addLayout(brand)
         self.nav = QListWidget()
         self.nav.setFixedWidth(196)
         side.addWidget(self.nav)
-        side.addWidget(QLabel("   CheckSpace   /   0.3"))
+        self.theme = QComboBox()
+        self.theme.setAccessibleName("Тема оформления")
+        self.theme.setToolTip("Тема оформления")
+        for key, colors in THEMES.items():
+            swatch = QPixmap(14, 14)
+            swatch.fill(QColor(colors["accent"]))
+            self.theme.addItem(QIcon(swatch), colors["name"], key)
+        side.addWidget(QLabel("  Тема оформления"))
+        side.addWidget(self.theme)
+        version = QLabel("  CheckSpace   /   0.3.1")
+        version.setObjectName("muted")
+        side.addWidget(version)
         self.heading = QLabel()
         self.heading.setStyleSheet("font-size:24px;font-weight:600")
-        layout.addWidget(self.heading)
+        header = QHBoxLayout()
+        header.addWidget(self.heading)
+        self.skyline = WalkingStreet()
+        header.addWidget(self.skyline, 1)
+        layout.addLayout(header)
         row = QHBoxLayout()
         layout.addLayout(row)
         self.path = QComboBox()
@@ -89,10 +113,10 @@ class Window(QWidget):
         self.path.addItems([QDir.toNativeSeparators(d.absoluteFilePath()) for d in QDir.drives()])
         self.path.setCurrentText(self.settings.value("path", str(Path.home())))
         row.addWidget(self.path, 1)
-        self.choose = QPushButton("Обзор…")
+        self.choose = PixelButton("Обзор…", "folder")
         self.choose.clicked.connect(self.browse)
         row.addWidget(self.choose)
-        self.action = QPushButton("Сканировать")
+        self.action = PixelButton("Сканировать", "scan")
         self.action.setObjectName("primary")
         self.action.clicked.connect(self.toggle)
         row.addWidget(self.action)
@@ -156,33 +180,23 @@ class Window(QWidget):
         self.tabs.currentChanged.connect(lambda i: self.nav.setCurrentRow(order.index(i)))
         self.tabs.currentChanged.connect(lambda i: self.heading.setText(self.tabs.tabText(i)))
         self.nav.setCurrentRow(0)
-        self.setStyleSheet("""
-            QWidget {background:#101621;color:#e2eaf5;font:14px 'Segoe UI'}
-            QListWidget {background:#161f30;border:none;border-radius:10px;padding:7px}
-            QListWidget::item {padding:14px;border-radius:7px}
-            QListWidget::item:selected {background:#20463f;color:#62e1bc}
-            QListWidget::item:hover {background:#26374f}
-            QMenu::item:selected {background:#34435b}
-            QPushButton,QComboBox,QLineEdit {background:#202d41;border:1px solid #34435b;
-                border-radius:7px;padding:9px 14px}
-            QComboBox QLineEdit {padding:0;border:none}
-            QPushButton:hover {background:#324663}
-            QPushButton#primary {background:#62e1bc;color:#09241e;font-weight:bold}
-            QPushButton:disabled {color:#8191aa}
-            QTabBar::tab {padding:10px 24px;color:#a4b6cf}
-            QTabBar::tab:selected {color:#62e1bc;border-bottom:3px solid #62e1bc}
-            QTabWidget::pane,QTreeWidget {border:none;background:#161f30}
-            QHeaderView::section {background:#202d41;color:#bed0e5;border:none;
-                padding:9px;text-align:left}
-            QTreeWidget::indicator {width:15px;height:15px;border:1px solid #879db5;border-radius:4px;background:#162236}
-            QTreeWidget::indicator:checked {background:#62e1bc;border:2px solid #286c60}
-            QSpinBox {padding:8px;background:#202d41;border:1px solid #34435b;border-radius:6px}
-            QTreeWidget::item {height:38px;padding-left:7px;border-bottom:1px solid #233047}
-            QTreeWidget::item:selected {background:#304766}
-            QProgressBar {margin:9px 15px;background:#25364e;border:none;
-                border-radius:4px;text-align:center;color:white}
-            QProgressBar::chunk {background:#167e70;border-radius:4px}
-        """)
+        self.summary.setObjectName("muted")
+        self.theme.setCurrentIndex(max(0, self.theme.findData(self.settings.value("theme", "graphite"))))
+        self.theme.currentIndexChanged.connect(self.apply_theme)
+        self.apply_theme()
+
+    def apply_theme(self):
+        key = self.theme.currentData()
+        colors = THEMES[key]
+        self.flower.setVisible(key == "siam")
+        self.skyline.setVisible(key == "siam")
+        self.settings.setValue("theme", key)
+        self.setPalette(palette(colors))
+        self.setStyleSheet(STYLE.substitute(colors))
+        decorate(self, key, colors)
+        self.overview.apply_theme(colors)
+        self.history.apply_theme(colors)
+        self.map.apply_theme(colors)
 
     def browse(self):
         path = QFileDialog.getExistingDirectory(self, "Выберите папку")
@@ -222,12 +236,14 @@ class Window(QWidget):
         self.worker = Worker(path, self.database if self.record.isChecked() else None)
         self.worker.progress.connect(self.stats)
         self.worker.finished.connect(self.finish)
+        self.skyline.set_driving(True)
         self.worker.start()
 
     def stats(self, count, total, extra=""):
         self.summary.setText(f"Файлов — {count:,}     •     Объём — {human(total)}{extra}")
 
     def finish(self):
+        self.skyline.set_driving(False)
         worker = self.worker
         self.worker = None
         worker.deleteLater()

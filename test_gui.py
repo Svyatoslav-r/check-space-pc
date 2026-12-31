@@ -123,3 +123,59 @@ class GuiTest(unittest.TestCase):
         self.assertTrue(strip.horizontalScrollBar().isVisible())
         self.assertGreaterEqual(strip.viewport().height(), card.height())
         strip.close()
+
+    def test_theme_switch_and_restore(self):
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            window = Window(Path(tmp))
+            window.overview.display("test", {".txt": 42})
+            for key in ("graphite", "siam", "amber", "light"):
+                window.theme.setCurrentIndex(window.theme.findData(key))
+                app.processEvents()
+                self.assertEqual(window.settings.value("theme"), key)
+                self.assertEqual(window.skyline.isHidden(), key != "siam")
+                self.assertEqual(window.flower.isHidden(), key != "siam")
+                self.assertEqual(window.action.pixel_theme is not None, key == "siam")
+                self.assertTrue(all(not window.nav.item(i).icon().isNull() for i in range(window.nav.count())))
+                self.assertEqual(window.overview.legend.topLevelItem(0).foreground(0).color().name(),
+                                 window.overview.ring.colors[0])
+                self.assertEqual(window.overview.ring.values, [42])
+            window.close()
+            restored = Window(Path(tmp))
+            self.assertEqual(restored.theme.currentData(), "light")
+            restored.close()
+
+    def test_thailand_animation(self):
+        from siam import PERIOD, journey
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            window = Window(Path(tmp))
+            window.theme.setCurrentIndex(window.theme.findData("siam"))
+            window.show()
+            app.processEvents()
+            street = window.skyline
+            self.assertTrue(street.timer.isActive())
+            window.path.setCurrentText(tmp)
+            window.toggle()
+            self.assertTrue(street.driving)
+            window.worker.wait(5000)
+            app.processEvents()
+            self.assertFalse(street.driving)
+            self.assertEqual([journey(t)[1] for t in (0, 54, 108, 162, PERIOD)], [0, 1, 2, 3, 0])
+            window.theme.setCurrentIndex(window.theme.findData("graphite"))
+            self.assertFalse(street.timer.isActive())
+            window.close()
+
+    def test_alternating_rides(self):
+        from siam import PERIOD, passenger_state, WalkingStreet
+        app = QApplication.instance() or QApplication([])
+        self.assertEqual(passenger_state(49), "waiting")
+        self.assertEqual(passenger_state(77), "late")
+        self.assertEqual(passenger_state(PERIOD + 77), "standing")
+        self.assertEqual(passenger_state(2 * PERIOD + 77), "late")
+        street = WalkingStreet()
+        street.set_driving(True)
+        street.set_driving(False)
+        street.set_driving(True)
+        self.assertEqual(passenger_state(77, street.first_trip), "standing")
+        street.close()

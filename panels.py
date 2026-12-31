@@ -1,3 +1,5 @@
+from pixel_ui import PixelButton
+from themes import THEMES
 import sqlite3
 from pathlib import Path
 
@@ -45,7 +47,7 @@ def context(table):
 
 
 class Ring(QWidget):
-    colors = ["#62e1bc", "#71aaff", "#aa91fa", "#ffbd70", "#ed809f", "#70d4ef", "#8894ac"]
+    colors = THEMES["graphite"]["colors"].split()
 
     def __init__(self):
         super().__init__()
@@ -60,14 +62,14 @@ class Ring(QWidget):
         p.setPen(Qt.NoPen)
         total = sum(self.values)
         angle = 1440
-        for color, n in zip(self.colors if total else ["#29384d"], self.values if total else [1]):
+        for color, n in zip(self.colors if total else [self.palette().button().color()], self.values if total else [1]):
             span = round(5760 * n / (total or 1))
             p.setBrush(QColor(color))
             p.drawPie(QRectF(-d/2, -d/2, d, d), angle, -span)
             angle -= span
-        p.setBrush(QColor("#101621"))
+        p.setBrush(self.palette().window().color())
         p.drawEllipse(QRectF(-d*.35, -d*.35, d*.7, d*.7))
-        p.setPen(Qt.white)
+        p.setPen(self.palette().windowText().color())
         p.drawText(QRectF(-d/2, -30, d, 60), Qt.AlignCenter, human(total) if total else "Нет данных")
         p.end()
 
@@ -76,30 +78,22 @@ class DriveCard(QPushButton):
     def __init__(self, root, free, total):
         super().__init__()
         ratio = max(0, min(1, 1 - free / total))
-        accent = "#ff9299" if ratio >= .9 else "#ffc070" if ratio >= .8 else "#62e1bc"
+        self.tone = "danger" if ratio >= .9 else "warn" if ratio >= .8 else "accent"
+        self.setObjectName("drive")
         self.setCursor(Qt.PointingHandCursor)
-        self.setStyleSheet("""
-            QPushButton {background:#19263a; border:1px solid #314159;
-                         border-radius:10px; padding:0}
-            QPushButton:hover, QPushButton:focus {background:#203149;border-color:#7192b9}
-            QPushButton:pressed {background:#263e50}
-            QLabel {background:transparent; color:#beccdf; font-size:13px}
-            QProgressBar {background:#35465d;border:none;border-radius:3px;margin:0}
-            QProgressBar::chunk {background:%s;border-radius:3px}
-        """ % accent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(13, 8, 13, 9)
         layout.setSpacing(6)
         top = QHBoxLayout()
         title = QLabel(root.rstrip("/") or root)
-        title.setStyleSheet("font-size:17px;font-weight:700;color:#f1f6ff")
+        title.setObjectName("letter")
         top.addWidget(title)
         top.addStretch()
         usage = QLabel(f"Занято {ratio:.0%}")
-        usage.setStyleSheet(f"color:{accent};font-weight:600")
+        self.usage = usage
         top.addWidget(usage)
         layout.addLayout(top)
-        bar = QProgressBar()
+        self.bar = bar = QProgressBar()
         bar.setTextVisible(False)
         bar.setRange(0, 1000)
         bar.setValue(round(ratio * 1000))
@@ -110,8 +104,14 @@ class DriveCard(QPushButton):
         self.setAccessibleName(f"{root} {usage.text()} {details}")
         for widget in self.findChildren(QWidget):
             widget.setAttribute(Qt.WA_TransparentForMouseEvents)
-        self.setMinimumWidth(max(245, layout.minimumSize().width()))
-        self.setFixedHeight(layout.sizeHint().height())
+        self.apply_theme(THEMES["graphite"])
+
+    def apply_theme(self, theme):
+        accent = theme[self.tone]
+        self.usage.setStyleSheet(f"color:{accent};font-weight:600")
+        self.bar.setStyleSheet(f"QProgressBar::chunk {{background:{accent}}}")
+        self.setMinimumWidth(max(245, self.layout().minimumSize().width()))
+        self.setFixedHeight(self.layout().sizeHint().height())
 
 
 class DriveStrip(QScrollArea):
@@ -161,6 +161,15 @@ class Overview(QWidget):
         self.legend = grid("Расширение", "Размер", "Доля")
         self.legend.setColumnWidth(2, 90)
         chart.addWidget(self.legend, 3)
+
+    def apply_theme(self, theme):
+        for card in self.drives.findChildren(DriveCard):
+            card.apply_theme(theme)
+        self.drives.fit(0, self.drives.horizontalScrollBar().maximum())
+        self.ring.colors = theme["colors"].split()
+        self.ring.update()
+        for i in range(self.legend.topLevelItemCount()):
+            self.legend.topLevelItem(i).setForeground(0, QColor(self.ring.colors[i]))
 
     def display(self, root, types):
         self.caption.setText("Типы файлов    /    " + root)
@@ -212,6 +221,7 @@ class Folders(QTreeWidget):
 class History(QWidget):
     def __init__(self, file):
         super().__init__()
+        self.theme = THEMES["graphite"]
         self.file = file
         layout = QVBoxLayout(self)
         self.selector = QComboBox()
@@ -259,7 +269,15 @@ class History(QWidget):
             item = QTreeWidgetItem(self.table, [name, human(old) if old is not None else "—",
                                                human(new) if new is not None else "—", delta(diff)])
             item.setToolTip(0, name)
-            item.setForeground(3, QColor("#ff9299" if diff > 0 else "#62e1bc"))
+            tone = "danger" if diff > 0 else "accent"
+            item.setData(3, Qt.UserRole, tone)
+            item.setForeground(3, QColor(self.theme[tone]))
+
+    def apply_theme(self, theme):
+        self.theme = theme
+        for i in range(self.table.topLevelItemCount()):
+            item = self.table.topLevelItem(i)
+            item.setForeground(3, QColor(theme[item.data(3, Qt.UserRole)]))
 
 
 class Cleanup(QWidget):
@@ -276,7 +294,7 @@ class Cleanup(QWidget):
         self.table = grid("Путь", "Тип", "Размер")
         context(self.table)
         layout.addWidget(self.table)
-        self.button = QPushButton("Переместить выбранное в корзину")
+        self.button = PixelButton("Переместить выбранное в корзину", "trash")
         self.button.clicked.connect(self.trash)
         layout.addWidget(self.button)
         self.display(None, [])

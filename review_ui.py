@@ -1,3 +1,4 @@
+from pixel_ui import PixelButton
 from pathlib import Path
 
 from PySide6.QtCore import QFile, QThread, Qt, Signal
@@ -57,7 +58,7 @@ class Review(QWidget):
         self.limit.setMinimumWidth(155)
         line.addWidget(self.limit)
         self.title = "Найти временные файлы" if temporary else "Найти дубликаты"
-        self.start = QPushButton(self.title)
+        self.start = PixelButton(self.title, "scan")
         self.start.clicked.connect(self.search)
         line.addWidget(self.start)
         line.addStretch()
@@ -68,7 +69,7 @@ class Review(QWidget):
         self.table = grid("Путь", "Тип" if temporary else "Группа", "Размер")
         context(self.table)
         layout.addWidget(self.table)
-        self.trash = QPushButton("Переместить выбранное в корзину")
+        self.trash = PixelButton("Переместить выбранное в корзину", "trash")
         self.trash.clicked.connect(self.confirm)
         layout.addWidget(self.trash)
         self.reset()
@@ -89,12 +90,14 @@ class Review(QWidget):
         self.task.progress.connect(self.stats)
         self.done = finish
         self.task.finished.connect(self.finish)
+        self.host.skyline.set_driving(True)
         self.task.start()
 
     def stats(self, count, total):
         self.status.setText(f"Проверка файлов   ·   Просмотрено файлов — {count}")
 
     def finish(self):
+        self.host.skyline.set_driving(False)
         task = self.task
         self.task = self.host.review_task = None
         task.deleteLater()

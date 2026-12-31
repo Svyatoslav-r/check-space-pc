@@ -1,3 +1,5 @@
+from pixel_ui import PixelButton
+from themes import THEMES
 import os
 
 from PySide6.QtCore import QRectF, Qt, QUrl
@@ -38,7 +40,7 @@ class Map(QWidget):
         layout = QVBoxLayout(self)
         row = QHBoxLayout()
         layout.addLayout(row)
-        self.back = QPushButton("↑  Вверх")
+        self.back = PixelButton("↑  Вверх", "up")
         self.back.clicked.connect(self.up)
         row.addWidget(self.back)
         self.location = QLabel()
@@ -47,10 +49,19 @@ class Map(QWidget):
         row.addWidget(self.location, 1)
         self.canvas = Canvas(self)
         layout.addWidget(self.canvas, 1)
-        layout.addWidget(QLabel('<font color="#61e8ca">■ Папки</font> — перейти внутрь'
-                                '　　　 <font color="#91baff">■ Файлы</font> — открыть папку'
-                                '　　　 <font color="#adb7c8">■ Остальное</font>'))
+        self.legend = QLabel()
+        self.legend.setWordWrap(True)
+        layout.addWidget(self.legend)
+        self.apply_theme(THEMES["graphite"])
         self.reset()
+
+    def apply_theme(self, theme):
+        self.canvas.theme = theme
+        self.legend.setText(
+            f'<font color="{theme["accent"]}">■ Папки</font> — перейти внутрь'
+            f'　　　 <font color="{theme["blue"]}">■ Файлы</font> — открыть папку'
+            f'　　　 <font color="{theme["muted"]}">■ Остальное</font>')
+        self.canvas.update()
 
     def reset(self, root="", tree=None, total=0):
         self.tree = tree or {}
@@ -92,15 +103,16 @@ class Canvas(QWidget):
         self.tiles = list(partition(self.items, QRectF(self.rect())))
         path, total = self.panel.history[-1]
         if not self.tiles:
-            p.setPen(QColor("#acbdd3"))
+            p.setPen(QColor(self.theme["muted"]))
             p.drawText(self.rect(), Qt.AlignCenter, "Нет данных для карты" if path else "Запустите сканирование")
         for index, (rect, item) in enumerate(self.tiles):
             size, name, folder = item
             r = rect.adjusted(2, 2, -2, -2)
             if not r.isValid():
                 continue
-            color = QColor.fromHsv(170 if folder else 216, 175 if folder is not None else 48,
-                                   113 + (index * 23 % 53))
+            tone = "muted" if folder is None else "accent" if folder else "blue"
+            hue = QColor(self.theme[tone]).hue()
+            color = QColor.fromHsv(hue, 171 if folder is not None else 42, 99 + index * 23 % 43)
             p.setBrush(color.lighter(125) if item == self.hover else color)
             p.setPen(Qt.NoPen)
             p.drawRoundedRect(r, 6, 6)

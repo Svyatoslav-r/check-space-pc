@@ -25,7 +25,7 @@ class Cancelled(Exception):
     pass
 
 
-def scan(root, limit=20, minimum=0, progress=False, *, update=None, cancelled=None, collect=False):
+def scan(root, limit=20, minimum=0, progress=False, *, update=None, cancelled=None, collect=False, visit=None):
     report = Report()
     start = monotonic()
 
@@ -89,6 +89,8 @@ def scan(root, limit=20, minimum=0, progress=False, *, update=None, cancelled=No
                             stack.append((entry.path, None))
                         elif stat.S_ISREG(info.st_mode):
                             report.count += 1
+                            if visit:
+                                visit(entry.path, info)
                             if collect:
                                 ext = os.path.splitext(entry.name)[1].lower() or "Без расширения"
                                 report.types[ext] = report.types.get(ext, 0) + info.st_size

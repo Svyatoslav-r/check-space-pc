@@ -1,3 +1,4 @@
+from review_ui import Review
 from PySide6.QtCore import QSettings, QStandardPaths
 from PySide6.QtWidgets import QListWidget, QCheckBox
 from insights import save, candidates
@@ -77,7 +78,7 @@ class Window(QWidget):
         self.nav = QListWidget()
         self.nav.setFixedWidth(196)
         side.addWidget(self.nav)
-        side.addWidget(QLabel("   CheckSpace   /   0.2"))
+        side.addWidget(QLabel("   CheckSpace   /   0.3"))
         self.heading = QLabel()
         self.heading.setStyleSheet("font-size:24px;font-weight:600")
         layout.addWidget(self.heading)
@@ -144,7 +145,10 @@ class Window(QWidget):
                             (self.cleanup, "Dev Cleanup"), (self.history, "История"), (prefs, "Настройки")]:
             self.tabs.addTab(panel, name)
         self.tabs.tabBar().hide()
-        order = [3, 4, 2, 0, 1, 5, 6, 7]
+        self.review_task = None
+        self.duplicates = Review(self)
+        self.tabs.addTab(self.duplicates, "Дубликаты")
+        order = [3, 4, 2, 0, 1, 8, 5, 6, 7]
         self.nav.addItems([self.tabs.tabText(i) for i in order])
         self.nav.currentRowChanged.connect(lambda i: self.tabs.setCurrentIndex(order[i]))
         self.tabs.currentChanged.connect(lambda i: self.nav.setCurrentRow(order.index(i)))
@@ -195,6 +199,8 @@ class Window(QWidget):
         self.search.clear()
         path = os.path.abspath(path)
         self.settings.setValue("path", path)
+        self.duplicates.reset()
+        self.duplicates.setEnabled(False)
         self.cleanup.display(None, [])
         self.folders.clear()
         self.overview.display("Сканирование…", {})
@@ -224,6 +230,7 @@ class Window(QWidget):
         self.action.setText("Сканировать")
         for widget in (self.action, self.path, self.choose, self.record):
             widget.setEnabled(True)
+        self.duplicates.setEnabled(True)
         report = worker.result
         if report is None:
             self.overview.display("Нет результатов", {})
@@ -265,6 +272,11 @@ class Window(QWidget):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def closeEvent(self, event):
+        if self.review_task:
+            self.closing = True
+            self.review_task.requestInterruption()
+            event.ignore()
+            return
         if self.worker:
             self.closing = True
             self.worker.requestInterruption()

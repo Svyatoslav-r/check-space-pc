@@ -4,7 +4,7 @@ from pathlib import Path
 from PySide6.QtCore import QDir, QFile, QStorageInfo, Qt, QUrl, QRectF
 from PySide6.QtGui import QColor, QPainter, QDesktopServices
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QHBoxLayout, QHeaderView, QLabel, QMenu,
+    QApplication, QComboBox, QHBoxLayout, QHeaderView, QLabel, QMenu, QProgressBar,
     QMessageBox, QPushButton, QScrollArea, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
@@ -72,28 +72,84 @@ class Ring(QWidget):
         p.end()
 
 
-class Overview(QWidget):
+class DriveCard(QPushButton):
+    def __init__(self, root, free, total):
+        super().__init__()
+        ratio = max(0, min(1, 1 - free / total))
+        accent = "#ff9299" if ratio >= .9 else "#ffc070" if ratio >= .8 else "#62e1bc"
+        self.setCursor(Qt.PointingHandCursor)
+        self.setStyleSheet("""
+            QPushButton {background:#19263a; border:1px solid #314159;
+                         border-radius:10px; padding:0}
+            QPushButton:hover, QPushButton:focus {background:#203149;border-color:#7192b9}
+            QPushButton:pressed {background:#263e50}
+            QLabel {background:transparent; color:#beccdf; font-size:13px}
+            QProgressBar {background:#35465d;border:none;border-radius:3px;margin:0}
+            QProgressBar::chunk {background:%s;border-radius:3px}
+        """ % accent)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(13, 8, 13, 9)
+        layout.setSpacing(6)
+        top = QHBoxLayout()
+        title = QLabel(root.rstrip("/") or root)
+        title.setStyleSheet("font-size:17px;font-weight:700;color:#f1f6ff")
+        top.addWidget(title)
+        top.addStretch()
+        usage = QLabel(f"Занято {ratio:.0%}")
+        usage.setStyleSheet(f"color:{accent};font-weight:600")
+        top.addWidget(usage)
+        layout.addLayout(top)
+        bar = QProgressBar()
+        bar.setTextVisible(False)
+        bar.setRange(0, 1000)
+        bar.setValue(round(ratio * 1000))
+        bar.setFixedHeight(6)
+        layout.addWidget(bar)
+        details = f"Свободно {human(free)} из {human(total)}"
+        layout.addWidget(QLabel(details))
+        self.setAccessibleName(f"{root} {usage.text()} {details}")
+        for widget in self.findChildren(QWidget):
+            widget.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.setMinimumWidth(max(245, layout.minimumSize().width()))
+        self.setFixedHeight(layout.sizeHint().height())
+
+
+class DriveStrip(QScrollArea):
     def __init__(self, window):
         super().__init__()
-        layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Диски    /    Нажмите, чтобы выбрать диск"))
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFixedHeight(115)
+        self.setFrameShape(QScrollArea.NoFrame)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setWidgetResizable(True)
         cards = QWidget()
         row = QHBoxLayout(cards)
-        scroll.setWidget(cards)
-        layout.addWidget(scroll)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(10)
         for drive in QDir.drives():
             volume = QStorageInfo(drive.absoluteFilePath())
             if not volume.isReady() or volume.bytesTotal() <= 0:
                 continue
             root = volume.rootPath()
-            free, total = volume.bytesAvailable(), volume.bytesTotal()
-            card = QPushButton(f"{root}    ·    занято {1-free/total:.0%}\nСвободно {human(free)} из {human(total)}")
+            card = DriveCard(root, volume.bytesAvailable(), volume.bytesTotal())
             card.clicked.connect(lambda checked, path=root: window.path.setCurrentText(path))
-            row.addWidget(card)
-        row.addStretch()
+            row.addWidget(card, 1)
+        self.setWidget(cards)
+        self.horizontalScrollBar().rangeChanged.connect(self.fit)
+        self.fit(0, 0)
+
+    def fit(self, low, high):
+        extra = self.horizontalScrollBar().sizeHint().height() if high > low else 0
+        self.setFixedHeight(self.widget().layout().sizeHint().height() + extra)
+
+
+class Overview(QWidget):
+    def __init__(self, window):
+        super().__init__()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+        layout.addWidget(QLabel("Диски"))
+        self.drives = DriveStrip(window)
+        layout.addWidget(self.drives)
         self.caption = QLabel("Типы файлов    /    Запустите сканирование")
         self.caption.setTextFormat(Qt.PlainText)
         self.caption.setWordWrap(True)

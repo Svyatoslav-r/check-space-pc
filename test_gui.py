@@ -88,3 +88,38 @@ class GuiTest(unittest.TestCase):
                 trash.assert_called_once_with(str(folder / "first"))
                 trash.return_value.moveToTrash.assert_called_once()
             window.close()
+
+    def test_drive_cards(self):
+        from unittest.mock import Mock, patch
+        from PySide6.QtCore import QFileInfo, Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QComboBox, QProgressBar
+        from panels import DriveCard, DriveStrip
+        app = QApplication.instance() or QApplication([])
+        host = Mock()
+        host.path = QComboBox()
+        host.path.setEditable(True)
+        drives = [QFileInfo(letter + ":/") for letter in "CDE"]
+        volumes = []
+        for letter in "CDE":
+            volume = Mock()
+            volume.rootPath.return_value = letter + ":/"
+            volume.bytesAvailable.return_value = 45
+            volume.bytesTotal.return_value = 100
+            volumes.append(volume)
+        with patch("panels.QDir.drives", return_value=drives), patch("panels.QStorageInfo", side_effect=volumes):
+            strip = DriveStrip(host)
+        strip.resize(1100, strip.height())
+        strip.show()
+        app.processEvents()
+        card = strip.findChildren(DriveCard)[1]
+        bar = card.findChild(QProgressBar)
+        self.assertEqual(bar.value(), 550)
+        self.assertEqual(strip.height(), card.height())
+        QTest.mouseClick(card, Qt.LeftButton, pos=bar.geometry().center())
+        self.assertEqual(host.path.currentText(), "D:/")
+        strip.resize(430, strip.height())
+        app.processEvents()
+        self.assertTrue(strip.horizontalScrollBar().isVisible())
+        self.assertGreaterEqual(strip.viewport().height(), card.height())
+        strip.close()

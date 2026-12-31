@@ -17,6 +17,8 @@ class Report:
     errors: int = 0
     links: int = 0
     tree: dict = field(default_factory=dict)
+    directories: dict = field(default_factory=dict)
+    types: dict = field(default_factory=dict)
 
 
 class Cancelled(Exception):
@@ -64,6 +66,8 @@ def scan(root, limit=20, minimum=0, progress=False, *, update=None, cancelled=No
         path, before = stack.pop()
         if before is not None:
             record(report.folders, report.total - before, path)
+            if collect:
+                report.directories[path] = report.total - before
             add(os.path.dirname(path), os.path.basename(path), report.total - before, True)
             continue
         if progress and monotonic() - start >= 1:
@@ -85,6 +89,9 @@ def scan(root, limit=20, minimum=0, progress=False, *, update=None, cancelled=No
                             stack.append((entry.path, None))
                         elif stat.S_ISREG(info.st_mode):
                             report.count += 1
+                            if collect:
+                                ext = os.path.splitext(entry.name)[1].lower() or "Без расширения"
+                                report.types[ext] = report.types.get(ext, 0) + info.st_size
                             report.total += info.st_size
                             record(report.files, info.st_size, entry.path)
                             add(path, entry.name, info.st_size, False)

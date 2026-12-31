@@ -9,7 +9,9 @@ from gui import QApplication, Window
 class GuiTest(unittest.TestCase):
     def test_scan(self):
         app = QApplication.instance() or QApplication([])
-        window = Window()
+        data = tempfile.TemporaryDirectory()
+        self.addCleanup(data.cleanup)
+        window = Window(Path(data.name))
         window.show()
         with tempfile.TemporaryDirectory() as root:
             folder = Path(root, "Данные")
@@ -24,6 +26,8 @@ class GuiTest(unittest.TestCase):
             self.assertIsNone(window.worker)
             for table in window.tables:
                 self.assertEqual(table.topLevelItem(0).text(1), "2.00 KiB")
+            app.processEvents()
+            window.tabs.setCurrentIndex(2)
             app.processEvents()
             panel = window.map
             self.assertEqual(panel.canvas.items, [(2048, "Данные", True)])

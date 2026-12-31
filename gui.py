@@ -1,3 +1,7 @@
+from PySide6.QtCore import QSettings, QStandardPaths
+from PySide6.QtWidgets import QListWidget, QCheckBox
+from insights import save, candidates
+from panels import Overview, History, Cleanup, Folders, context
 from treemap import Map
 import os
 import sys
@@ -16,7 +20,8 @@ from scan import Cancelled, human, scan
 class Worker(QThread):
     progress = Signal(int, object)
 
-    def __init__(self, path):
+    def __init__(self, path, database):
+        self.database = database
         super().__init__()
         self.path = path
         self.result = None
@@ -26,31 +31,62 @@ class Worker(QThread):
         try:
             self.result = scan(self.path, limit=100, collect=True, update=self.progress.emit,
                                cancelled=self.isInterruptionRequested)
+            if self.isInterruptionRequested():
+                self.result = None
+                return
+            self.dev = candidates(Path(self.path), self.result.directories)
+            if self.isInterruptionRequested():
+                self.result = None
+                return
+            self.warning = ""
+            if self.database:
+                try:
+                    save(self.database, self.path, self.result)
+                except Exception as e:
+                    self.warning = f"   Снимок не сохранён — {e}"
         except Cancelled:
             pass
         except Exception as exc:
+            self.result = None
             self.message = str(exc)
 
 
 class Window(QWidget):
-    def __init__(self):
+    def __init__(self, data=None):
         super().__init__()
         self.worker = None
         self.closing = False
         self.setWindowTitle("CheckSpace")
-        self.resize(980, 660)
-        layout = QVBoxLayout(self)
+        self.resize(1170, 740)
+        data = data or Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation)) / "CheckSpace"
+        data.mkdir(parents=True, exist_ok=True)
+        self.database = data / "history.db"
+        self.settings = QSettings(str(data / "preferences.ini"), QSettings.IniFormat)
+        if self.settings.contains("geometry"):
+            self.restoreGeometry(self.settings.value("geometry"))
+        outer = QHBoxLayout(self)
+        side = QVBoxLayout()
+        outer.addLayout(side)
+        layout = QVBoxLayout()
+        outer.addLayout(layout, 1)
         layout.setContentsMargins(26, 24, 26, 20)
         layout.setSpacing(16)
         title = QLabel("CheckSpace")
         title.setStyleSheet("font-size:26px;font-weight:700")
-        layout.addWidget(title)
+        side.addWidget(title)
+        self.nav = QListWidget()
+        self.nav.setFixedWidth(196)
+        side.addWidget(self.nav)
+        side.addWidget(QLabel("   CheckSpace   /   0.2"))
+        self.heading = QLabel()
+        self.heading.setStyleSheet("font-size:24px;font-weight:600")
+        layout.addWidget(self.heading)
         row = QHBoxLayout()
         layout.addLayout(row)
         self.path = QComboBox()
         self.path.setEditable(True)
         self.path.addItems([QDir.toNativeSeparators(d.absoluteFilePath()) for d in QDir.drives()])
-        self.path.setCurrentText(str(Path.home()))
+        self.path.setCurrentText(self.settings.value("path", str(Path.home())))
         row.addWidget(self.path, 1)
         self.choose = QPushButton("Обзор…")
         self.choose.clicked.connect(self.browse)
@@ -81,15 +117,46 @@ class Window(QWidget):
             table.setTextElideMode(Qt.ElideMiddle)
             table.itemDoubleClicked.connect(self.open_folder)
             self.tabs.addTab(table, name)
+            context(table)
             self.tables.append(table)
         self.map = Map()
         self.tabs.addTab(self.map, "Карта")
-        self.tabs.currentChanged.connect(lambda i: self.search.setVisible(i != 2))
+        self.tabs.currentChanged.connect(lambda i: self.search.setVisible(i < 2))
         self.tip = QLabel("Двойной щелчок открывает папку. Размеры папок включают вложенные файлы.")
         layout.addWidget(self.tip)
-        self.tabs.currentChanged.connect(lambda i: self.tip.setVisible(i != 2))
+        self.tabs.currentChanged.connect(lambda i: self.tip.setVisible(i < 2))
+        self.overview = Overview(self)
+        self.folders = Folders()
+        self.history = History(self.database)
+        self.cleanup = Cleanup(self)
+        prefs = QWidget()
+        controls = QVBoxLayout(prefs)
+        self.record = QCheckBox("Сохранять историю сканирований на этом компьютере")
+        self.record.setChecked(self.settings.value("record", True, type=bool))
+        self.record.toggled.connect(lambda enabled: self.settings.setValue("record", enabled))
+        controls.addWidget(self.record)
+        info = QLabel(f"Снимки содержат пути и размеры папок. База данных хранится локально.\n{self.database}")
+        info.setWordWrap(True)
+        info.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        controls.addWidget(info)
+        controls.addStretch()
+        for panel, name in [(self.overview, "Обзор"), (self.folders, "Дерево папок"),
+                            (self.cleanup, "Dev Cleanup"), (self.history, "История"), (prefs, "Настройки")]:
+            self.tabs.addTab(panel, name)
+        self.tabs.tabBar().hide()
+        order = [3, 4, 2, 0, 1, 5, 6, 7]
+        self.nav.addItems([self.tabs.tabText(i) for i in order])
+        self.nav.currentRowChanged.connect(lambda i: self.tabs.setCurrentIndex(order[i]))
+        self.tabs.currentChanged.connect(lambda i: self.nav.setCurrentRow(order.index(i)))
+        self.tabs.currentChanged.connect(lambda i: self.heading.setText(self.tabs.tabText(i)))
+        self.nav.setCurrentRow(0)
         self.setStyleSheet("""
             QWidget {background:#101621;color:#e2eaf5;font:14px 'Segoe UI'}
+            QListWidget {background:#161f30;border:none;border-radius:10px;padding:7px}
+            QListWidget::item {padding:14px;border-radius:7px}
+            QListWidget::item:selected {background:#20463f;color:#62e1bc}
+            QListWidget::item:hover {background:#26374f}
+            QMenu::item:selected {background:#34435b}
             QPushButton,QComboBox,QLineEdit {background:#202d41;border:1px solid #34435b;
                 border-radius:7px;padding:9px 14px}
             QComboBox QLineEdit {padding:0;border:none}
@@ -126,14 +193,20 @@ class Window(QWidget):
         if os.name == "nt" and len(path) == 2 and path.endswith(":"):
             path += os.sep
         self.search.clear()
+        path = os.path.abspath(path)
+        self.settings.setValue("path", path)
+        self.cleanup.display(None, [])
+        self.folders.clear()
+        self.overview.display("Сканирование…", {})
         self.map.reset()
         for table in self.tables:
             table.clear()
+        self.record.setEnabled(False)
         self.path.setEnabled(False)
         self.choose.setEnabled(False)
         self.action.setText("Остановить")
         self.summary.setText("Сканирование…")
-        self.worker = Worker(os.path.abspath(path))
+        self.worker = Worker(path, self.database if self.record.isChecked() else None)
         self.worker.progress.connect(self.stats)
         self.worker.finished.connect(self.finish)
         self.worker.start()
@@ -149,10 +222,11 @@ class Window(QWidget):
             self.close()
             return
         self.action.setText("Сканировать")
-        for widget in (self.action, self.path, self.choose):
+        for widget in (self.action, self.path, self.choose, self.record):
             widget.setEnabled(True)
         report = worker.result
         if report is None:
+            self.overview.display("Нет результатов", {})
             self.summary.setText(worker.message)
             return
         self.stats(report.count, report.total,
@@ -168,7 +242,12 @@ class Window(QWidget):
                 bar.setFormat(f"{share:.1f}%")
                 table.setItemWidget(item, 2, bar)
         self.map.reset(worker.path, report.tree, report.total)
-        self.tabs.setCurrentIndex(2)
+        self.overview.display(worker.path, report.types)
+        self.folders.display(worker.path, report)
+        self.cleanup.display(Path(worker.path), worker.dev)
+        self.history.reload()
+        self.summary.setText(self.summary.text() + worker.warning)
+        self.tabs.setCurrentIndex(3)
         self.filter_rows()
 
     def filter_rows(self):
@@ -191,6 +270,7 @@ class Window(QWidget):
             self.worker.requestInterruption()
             event.ignore()
         else:
+            self.settings.setValue("geometry", self.saveGeometry())
             event.accept()
 
 
